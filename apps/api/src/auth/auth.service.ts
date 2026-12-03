@@ -133,7 +133,26 @@ export class AuthService {
 
   async buildSessionResponse(userId: string, sessionId?: string, expiresAt?: Date): Promise<SessionResponse> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const memberships = await this.prisma.workspaceMember.findMany({ where: { userId }, include: { workspace: true } });
+    let memberships = await this.prisma.workspaceMember.findMany({ where: { userId }, include: { workspace: true } });
+    if (!memberships.length) {
+      this.logger.warn(`User ${userId} has no workspace; creating a starter workspace`);
+      await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.workspaceMember.findFirst({ where: { userId } });
+        if (existing) return;
+        const workspace = await tx.workspace.create({
+          data: {
+            name: `${user.name}'s Workspace`,
+            slug: slugify(user.name),
+            ownerId: userId,
+            plan: 'FREE',
+          },
+        });
+        await tx.workspaceMember.create({
+          data: { workspaceId: workspace.id, userId, role: 'OWNER' },
+        });
+      });
+      memberships = await this.prisma.workspaceMember.findMany({ where: { userId }, include: { workspace: true } });
+    }
     const workspaces = memberships
       .map((m) => ({ id: m.workspace.id, name: m.workspace.name, slug: m.workspace.slug, role: m.role, plan: m.workspace.plan }))
       .sort((a, b) => (ROLE_RANK[b.role] - ROLE_RANK[a.role]) || a.name.localeCompare(b.name));

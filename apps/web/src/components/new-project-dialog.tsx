@@ -50,7 +50,7 @@ export function NewProjectDialog({
 }: NewProjectDialogProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const { workspace, isPreview, needsAuth, isLoading, error, refresh } = useWorkspace()
+  const { workspace, session, isPreview, needsAuth, isLoading, error, refresh } = useWorkspace()
   const [open, setOpen] = React.useState(false)
   const [title, setTitle] = React.useState('')
   const [ratio, setRatio] = React.useState<AspectRatio>('16:9')
@@ -97,7 +97,20 @@ export function NewProjectDialog({
         </Button>
       </DialogTrigger>
       <DialogContent>
-        {isPreview || !workspace ? (
+        {isLoading ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Connecting to your studio</DialogTitle>
+              <DialogDescription>Checking your session and workspace&hellip;</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="brand" disabled>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Connecting
+              </Button>
+            </DialogFooter>
+          </>
+        ) : isPreview || !workspace ? (
           <>
             <DialogHeader>
               <DialogTitle>
@@ -105,16 +118,20 @@ export function NewProjectDialog({
                   ? 'Sign in to start a project'
                   : error
                     ? 'Studio API unavailable'
-                    : 'Connect the studio API'}
+                    : session
+                      ? 'Setting up your workspace'
+                      : 'Connect the studio API'}
               </DialogTitle>
               <DialogDescription>
                 {needsAuth
                   ? 'Projects are saved to your workspace. Sign in to create your first timeline.'
                   : error
                     ? error.message
-                    : process.env.NODE_ENV === 'development'
-                      ? 'The web app is running without the API. Start it with `npm run dev:api`, then refresh to create real projects.'
-                      : 'The studio API is not reachable right now. Try again in a moment.'}
+                    : session
+                      ? 'Your workspace is being prepared. Retry in a moment.'
+                      : process.env.NODE_ENV === 'development'
+                        ? 'The web app is running without the API. Start it with `npm run dev:api`, then refresh to create real projects.'
+                        : 'The studio API is not reachable right now. Try again in a moment.'}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -125,7 +142,7 @@ export function NewProjectDialog({
                     <ArrowRight className="h-4 w-4" />
                   </a>
                 </Button>
-              ) : error ? (
+              ) : error || session ? (
                 <Button
                   variant="brand"
                   onClick={() => {
